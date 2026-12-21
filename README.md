@@ -440,3 +440,7 @@ src/content/i18n.ts  EN/RU UI strings (the only file with Russian text)
 assets/              styles.css + built client.js (gitignored)
 test/                deno test suite
 ```
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE)
