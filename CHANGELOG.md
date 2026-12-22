@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/iumalabs/slangbot/compare/v1.2.1...v1.3.0) (2026-12-22)
+
+
+### Features
+
+* **ai:** check images and pick terms with Clef Flash, write with gpt-oss-120b ([#47](https://github.com/iumalabs/slangbot/issues/47)) ([49da9ed](https://github.com/iumalabs/slangbot/commit/49da9edbecc10818906f22843388503bfebc4cc7))
+* **ai:** draw illustrations with flux-2-dev ([#50](https://github.com/iumalabs/slangbot/issues/50)) ([4ae887d](https://github.com/iumalabs/slangbot/commit/4ae887dbecfb4ee57bfc925e67ffb0f91a20a976))
+
 ## [1.2.1](https://github.com/iumalabs/slangbot/compare/v1.2.0...v1.2.1) (2026-08-20)
 
 
