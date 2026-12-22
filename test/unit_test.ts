@@ -3,6 +3,7 @@ import {
   assert,
   assertEquals,
   assertNotEquals,
+  assertRejects,
   assertThrows,
 } from "@std/assert";
 import { slugify, uniqueSlug } from "../src/lib/slug.ts";
@@ -16,9 +17,9 @@ import {
 import { choiceOrder, correctIndex, shuffledChoices } from "../src/lib/game.ts";
 import { signValue, verifyValue } from "../src/lib/cookies.ts";
 import { extractJson } from "../src/ai/gateway.ts";
-import { parsePickJson } from "../src/pipeline/pick.ts";
+import { offerable, pickTerm } from "../src/pipeline/pick.ts";
 import { checkGameBalance, parseEntryJson } from "../src/pipeline/generate.ts";
-import { parseIllustrationVerdict } from "../src/pipeline/illustrate.ts";
+import { illustrationVerdict } from "../src/pipeline/illustrate.ts";
 import {
   buildSuggestionNotice,
   buildTelegramPosts,
@@ -27,7 +28,8 @@ import {
   suggestionCallbackData,
   telegramHeader,
 } from "../src/pipeline/telegram.ts";
-import { imagePrompt, imageValidationPrompt } from "../src/ai/prompts.ts";
+import { illustrationQuestions, imagePrompt } from "../src/ai/prompts.ts";
+import { imageDataUrl } from "../src/ai/gateway.ts";
 import {
   extractTermsFromTitles,
   parseFeedTitles,
@@ -163,13 +165,63 @@ Deno.test("extractJson handles fences and prose", () => {
   assertThrows(() => extractJson("no json here"));
 });
 
-Deno.test("parsePickJson accepts good output and rejects bad", () => {
-  const good = parsePickJson(
-    '{"term":"rizz","reason":"trendy","source":"seed"}',
+/** An Ai binding that answers with `result` (or throws) and records inputs. */
+function fakeAi(result: unknown) {
+  const calls: { model: string; inputs: Record<string, unknown> }[] = [];
+  const ai = {
+    run: (model: string, inputs: Record<string, unknown>) => {
+      calls.push({ model, inputs });
+      return result instanceof Error
+        ? Promise.reject(result)
+        : Promise.resolve(result);
+    },
+  } as unknown as Ai;
+  return { ai, calls };
+}
+
+const CANDS = [
+  { term: "rizz", source: "seed" },
+  { term: "Rizz", source: "reddit" },
+  { term: "pookie", source: "urbandictionary" },
+  { term: "x".repeat(80), source: "seed" },
+];
+
+Deno.test("offerable drops published, duplicate, overlong and blocked terms", () => {
+  const out = offerable(CANDS, [{ slug: "pookie", term: "pookie" }], []);
+  assertEquals(out.map((c) => c.term), ["rizz"]);
+  assertEquals(offerable(CANDS, [], ["rizz"]).map((c) => c.term), ["pookie"]);
+});
+
+Deno.test("pickTerm takes Clef Flash's choice among the offered terms", async () => {
+  const { ai, calls } = fakeAi({
+    answers: {
+      term: { choice: "t1", probabilities: { t0: 0.2, t1: 0.7, none: 0.1 } },
+    },
+  });
+  const pick = await pickTerm(ai, CANDS, [], []);
+  assertEquals(pick.term, "pookie");
+  assertEquals(pick.source, "urbandictionary");
+  assertEquals(calls[0].model, "@cf/cloudflare/clef-flash");
+  const q = (calls[0].inputs.questions as Record<string, { criteria: object }>)
+    .term;
+  assertEquals(Object.keys(q.criteria), ["t0", "t1", "none"]);
+});
+
+Deno.test("pickTerm falls back to the first candidate on none, junk or errors", async () => {
+  for (
+    const result of [
+      { answers: { term: { choice: "none" } } },
+      { answers: { term: { choice: "t9" } } },
+      new Error("AI down"),
+    ]
+  ) {
+    const pick = await pickTerm(fakeAi(result).ai, CANDS, [], []);
+    assertEquals(pick.term, "rizz");
+    assert(pick.reason.startsWith("fallback"));
+  }
+  await assertRejects(() =>
+    pickTerm(fakeAi({}).ai, CANDS, [], ["rizz", "pookie", "x"])
   );
-  assertEquals(good.term, "rizz");
-  assertThrows(() => parsePickJson('{"reason":"no term"}'));
-  assertThrows(() => parsePickJson(`{"term":"${"x".repeat(80)}"}`));
 });
 
 const GOOD_ENTRY = JSON.stringify({
@@ -250,44 +302,31 @@ Deno.test("checkGameBalance flags the term leaking into an option", () => {
 
 // --- illustration validation ---
 
-Deno.test("parseIllustrationVerdict flags text and humans", () => {
-  assertEquals(
-    parseIllustrationVerdict('{"has_text": true, "has_humans": false}'),
-    { ok: false, reason: "vision flagged: text" },
-  );
-  assertEquals(
-    parseIllustrationVerdict('{"has_text": false, "has_humans": true}').ok,
-    false,
-  );
-  assertEquals(
-    parseIllustrationVerdict('{"has_text": false, "has_humans": false}').ok,
-    true,
-  );
-  // LLaVA often wraps JSON in prose — extractJson handles that.
-  assertEquals(
-    parseIllustrationVerdict(
-      'Sure! {"has_text": true, "has_humans": true} hope that helps',
-    ).ok,
-    false,
-  );
+const answersFor = (text: number, humans: number, depicts: number) => ({
+  has_text: { type: "noul", noul: text },
+  has_humans: { type: "noul", noul: humans },
+  depicts_brief: { type: "noul", noul: depicts },
 });
 
-Deno.test("parseIllustrationVerdict fails open on garbage", () => {
-  assertEquals(parseIllustrationVerdict("I see a cat").ok, true);
-  assertEquals(parseIllustrationVerdict("").ok, true);
+Deno.test("illustrationVerdict flags text and humans", () => {
+  assertEquals(illustrationVerdict(answersFor(0.9, 0.01, 0.9)), {
+    ok: false,
+    reason: "image check flagged: text",
+  });
+  assertEquals(illustrationVerdict(answersFor(0.01, 0.8, 0.9)).ok, false);
+  assertEquals(illustrationVerdict(answersFor(0.01, 0.01, 0.9)).ok, true);
 });
 
-Deno.test("parseIllustrationVerdict flags an irrelevant image", () => {
-  const verdict = parseIllustrationVerdict(
-    '{"has_text": false, "has_humans": false, "is_relevant": false}',
-  );
+Deno.test("illustrationVerdict lets a loose metaphor pass, flags an unrelated image", () => {
+  assertEquals(illustrationVerdict(answersFor(0.01, 0.01, 0.14)).ok, true);
+  const verdict = illustrationVerdict(answersFor(0.01, 0.01, 0.01));
   assertEquals(verdict.ok, false);
   assert(verdict.reason.includes("unrelated"));
-  // Defaults to relevant when the field is absent (older/lenient answers).
-  assertEquals(
-    parseIllustrationVerdict('{"has_text": false, "has_humans": false}').ok,
-    true,
-  );
+});
+
+Deno.test("illustrationVerdict fails open on a malformed answer", () => {
+  assertEquals(illustrationVerdict({}).ok, true);
+  assertEquals(illustrationVerdict({ has_text: { noul: "yes" } }).ok, true);
 });
 
 Deno.test("image prompt never contains the term and bans text/humans", () => {
@@ -300,13 +339,24 @@ Deno.test("image prompt never contains the term and bans text/humans", () => {
   assert(retry.startsWith("IMPORTANT"));
 });
 
-Deno.test("imageValidationPrompt embeds the brief for the relevance check", () => {
-  const prompt = imageValidationPrompt(
-    "a small boat swamped by a wave of reply icons",
+Deno.test("illustrationQuestions asks the three yes/no checks", () => {
+  const q = illustrationQuestions();
+  assertEquals(Object.keys(q), ["has_text", "has_humans", "depicts_brief"]);
+  assert(Object.values(q).every((x) => x.type === "noul"));
+});
+
+Deno.test("imageDataUrl detects the image type", () => {
+  assert(
+    imageDataUrl(new Uint8Array([0xff, 0xd8, 0xff])).startsWith(
+      "data:image/jpeg;base64,",
+    ),
   );
-  assert(prompt.includes("is_relevant"));
-  assert(prompt.includes("a small boat swamped by a wave of reply icons"));
-  assert(prompt.includes("Default"));
+  assert(
+    imageDataUrl(new Uint8Array([0x89, 0x50, 0x4e, 0x47])).startsWith(
+      "data:image/png;base64,",
+    ),
+  );
+  assertEquals(imageDataUrl(new Uint8Array([1, 2, 3])).split(",")[1], "AQID");
 });
 
 // --- telegram posts ---

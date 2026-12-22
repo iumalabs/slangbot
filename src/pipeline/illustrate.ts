@@ -1,5 +1,5 @@
 /**
- * Step 4: Flux illustration with a vision-model quality gate.
+ * Step 4: Flux illustration with a Clef Flash quality gate.
  *
  * flux-1-schnell has three recurring defects: it renders the term as
  * typography (despite "no text" in the prompt), mangles human anatomy (hands
@@ -7,44 +7,52 @@
  * definition — drifts into generic mood-board scenes with no real connection
  * to the term. The prompt is built from a dedicated `illustration_brief_en`
  * field instead (see ai/prompts.ts) and bans humans outright; after
- * generating we ask LLaVA whether text, humans, or an unrelated scene came
- * out, and regenerate once with a stricter prompt if so. The second attempt
+ * generating we ask Clef Flash whether text, humans, or an unrelated scene
+ * came out, and regenerate once with a stricter prompt if so. The second attempt
  * is stored either way — a slightly flawed image beats a missing one, and the
  * admin can always regenerate the illustration alone.
  */
 
-import { runImage, runVision } from "../ai/gateway.ts";
-import { extractJson } from "../ai/gateway.ts";
-import { imagePrompt, imageValidationPrompt } from "../ai/prompts.ts";
+import { imageDataUrl, noulOf, runDecision, runImage } from "../ai/gateway.ts";
+import { illustrationQuestions, imagePrompt } from "../ai/prompts.ts";
 
 export interface IllustrationVerdict {
   ok: boolean;
   reason: string;
 }
 
+/** Above these probabilities the image has text or humans. */
+export const TEXT_MAX = 0.5;
+export const HUMANS_MAX = 0.5;
 /**
- * Lenient parse of the vision model's answer. Fail-open: if the answer is
- * unparseable, the image is accepted — validation must never block
- * publishing. Exported for tests.
+ * Below this the image is about something else. Low on purpose: a loose,
+ * metaphorical reading of the brief scored 0.14 in tests and must pass.
  */
-export function parseIllustrationVerdict(raw: string): IllustrationVerdict {
+export const DEPICTS_MIN = 0.05;
+
+/**
+ * Turns Clef Flash's answers into a verdict. Fail-open: a malformed answer
+ * accepts the image — validation must never block publishing. Exported for
+ * tests.
+ */
+export function illustrationVerdict(
+  answers: Record<string, unknown>,
+): IllustrationVerdict {
   try {
-    const d = extractJson<
-      { has_text?: unknown; has_humans?: unknown; is_relevant?: unknown }
-    >(raw);
     const problems: string[] = [];
-    if (d.has_text === true || d.has_text === "true") problems.push("text");
-    if (d.has_humans === true || d.has_humans === "true") {
-      problems.push("humans");
-    }
-    if (d.is_relevant === false || d.is_relevant === "false") {
+    if (noulOf(answers, "has_text") > TEXT_MAX) problems.push("text");
+    if (noulOf(answers, "has_humans") > HUMANS_MAX) problems.push("humans");
+    if (noulOf(answers, "depicts_brief") < DEPICTS_MIN) {
       problems.push("unrelated to the term");
     }
     return problems.length > 0
-      ? { ok: false, reason: `vision flagged: ${problems.join(", ")}` }
-      : { ok: true, reason: "vision check passed" };
+      ? { ok: false, reason: `image check flagged: ${problems.join(", ")}` }
+      : { ok: true, reason: "image check passed" };
   } catch {
-    return { ok: true, reason: "vision answer unparseable, accepting image" };
+    return {
+      ok: true,
+      reason: "image check answer malformed, accepting image",
+    };
   }
 }
 
@@ -54,15 +62,15 @@ async function validate(
   illustrationBrief: string,
 ): Promise<IllustrationVerdict> {
   try {
-    const answer = await runVision(
-      ai,
-      bytes,
-      imageValidationPrompt(illustrationBrief),
-    );
-    return parseIllustrationVerdict(answer);
+    const answers = await runDecision(ai, {
+      images: [imageDataUrl(bytes)],
+      state: `Illustration brief: ${illustrationBrief.slice(0, 500)}`,
+      questions: illustrationQuestions(),
+    });
+    return illustrationVerdict(answers);
   } catch (e) {
-    // The vision model being down must not block the daily issue.
-    return { ok: true, reason: `vision check unavailable (${e})` };
+    // The check being down must not block the daily issue.
+    return { ok: true, reason: `image check unavailable (${e})` };
   }
 }
 
