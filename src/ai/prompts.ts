@@ -106,7 +106,7 @@ Respond with STRICT JSON only (no prose, no code fences) matching exactly:
  * of anything concrete to draw and produced generic mood-board scenes with no
  * real connection to the term. The brief is free to describe the term's
  * actual meaning directly. It deliberately does NOT include the term itself
- * as a quoted string: flux-1-schnell loves to render quoted words as
+ * as a quoted string: Flux models love to render quoted words as
  * typography, which is exactly the "no text" defect we validate against.
  * Humans are banned outright too — hands and faces are the model's weakest
  * anatomy at 6 steps, so the composition is steered toward object/symbol

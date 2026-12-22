@@ -29,7 +29,12 @@ import {
   telegramHeader,
 } from "../src/pipeline/telegram.ts";
 import { illustrationQuestions, imagePrompt } from "../src/ai/prompts.ts";
-import { imageDataUrl } from "../src/ai/gateway.ts";
+import {
+  flux2Inputs,
+  IMAGE_SIZE,
+  imageDataUrl,
+  runImage,
+} from "../src/ai/gateway.ts";
 import {
   extractTermsFromTitles,
   parseFeedTitles,
@@ -573,4 +578,44 @@ Deno.test("escapeXml escapes all specials", () => {
     escapeXml(`<a href="x">&'`),
     "&lt;a href=&quot;x&quot;&gt;&amp;&apos;",
   );
+});
+
+// --- image model ---
+
+Deno.test("flux2Inputs sends the prompt and size as a multipart form", async () => {
+  const { multipart } = flux2Inputs("a goose in a fleece");
+  assert(multipart.contentType.startsWith("multipart/form-data; boundary="));
+  const form = await new Response(multipart.body, {
+    headers: { "content-type": multipart.contentType },
+  }).formData();
+  assertEquals(form.get("prompt"), "a goose in a fleece");
+  assertEquals(form.get("width"), String(IMAGE_SIZE));
+  assertEquals(form.get("height"), String(IMAGE_SIZE));
+});
+
+Deno.test("runImage draws with FLUX.2 and falls back to flux-1-schnell", async () => {
+  const models: string[] = [];
+  const ok = {
+    run: (model: string) => {
+      models.push(model);
+      return Promise.resolve({ image: "AQID" });
+    },
+  } as unknown as Ai;
+  assertEquals(await runImage(ok, "p"), new Uint8Array([1, 2, 3]));
+  assertEquals(models, ["@cf/black-forest-labs/flux-2-dev"]);
+
+  models.length = 0;
+  const flaky = {
+    run: (model: string) => {
+      models.push(model);
+      return model.includes("flux-2")
+        ? Promise.resolve({ unexpected: true })
+        : Promise.resolve({ image: "AQID" });
+    },
+  } as unknown as Ai;
+  assertEquals(await runImage(flaky, "p"), new Uint8Array([1, 2, 3]));
+  assertEquals(models, [
+    "@cf/black-forest-labs/flux-2-dev",
+    "@cf/black-forest-labs/flux-1-schnell",
+  ]);
 });

@@ -14,7 +14,13 @@
 export const TEXT_MODEL = "@cf/openai/gpt-oss-120b";
 /** gpt-oss requires a reasoning effort; "low" keeps the hidden reasoning short. */
 export const REASONING_EFFORT = "low";
-export const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
+/**
+ * The illustrator: FLUX.2 [dev], ~150 neurons a 1024x1024 image. It takes a
+ * multipart form, not JSON (see runImage).
+ */
+export const IMAGE_MODEL = "@cf/black-forest-labs/flux-2-dev";
+/** Used when an IMAGE_MODEL call fails, so the day still gets a picture. */
+export const FALLBACK_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 /**
  * Typed decisions: today's term among the candidates, and the illustration
  * check (it reads images). Replaces LLaVA 1.5, removed from Workers AI on

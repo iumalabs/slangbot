@@ -3,6 +3,7 @@
 import {
   AI_GATEWAY,
   DECISION_MODEL,
+  FALLBACK_IMAGE_MODEL,
   IMAGE_MODEL,
   REASONING_EFFORT,
   TEXT_MODEL,
@@ -82,11 +83,55 @@ export async function runText(
 }
 
 /** Run the Flux image model; returns PNG/JPEG bytes. */
+/** Side of the square illustration, in pixels. */
+export const IMAGE_SIZE = 1024;
+
+/**
+ * FLUX.2 takes its inputs as a multipart form, passed to Workers AI as a
+ * stream with its content type. Exported for tests.
+ */
+export function flux2Inputs(
+  prompt: string,
+): { multipart: { body: ReadableStream | null; contentType: string } } {
+  const form = new FormData();
+  form.append("prompt", prompt);
+  form.append("width", String(IMAGE_SIZE));
+  form.append("height", String(IMAGE_SIZE));
+  const encoded = new Response(form);
+  return {
+    multipart: {
+      body: encoded.body,
+      contentType: encoded.headers.get("content-type") ?? "",
+    },
+  };
+}
+
+/**
+ * Draw with FLUX.2 [dev]; if that call fails, draw with flux-1-schnell so the
+ * day still gets a picture. Returns PNG/JPEG bytes.
+ */
 export async function runImage(ai: Ai, prompt: string): Promise<Uint8Array> {
-  const res = (await runWithGatewayFallback(ai, IMAGE_MODEL, {
-    prompt,
-    steps: 6,
-  })) as { image?: string } | ReadableStream;
+  try {
+    return await imageBytes(
+      await runWithGatewayFallback(ai, IMAGE_MODEL, flux2Inputs(prompt)),
+    );
+  } catch (e) {
+    console.warn(
+      `${IMAGE_MODEL} failed, drawing with ${FALLBACK_IMAGE_MODEL}:`,
+      e,
+    );
+    return imageBytes(
+      await runWithGatewayFallback(ai, FALLBACK_IMAGE_MODEL, {
+        prompt,
+        steps: 6,
+      }),
+    );
+  }
+}
+
+/** Image bytes from a base64 `{image}` answer or a raw stream. Exported for tests. */
+export async function imageBytes(raw: unknown): Promise<Uint8Array> {
+  const res = raw as { image?: string } | ReadableStream;
   if (
     res && typeof res === "object" && "image" in res &&
     typeof res.image === "string"
