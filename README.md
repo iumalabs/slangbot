@@ -367,13 +367,13 @@ exist only under `src/pipeline/` and `src/ai/` (grep-able convention) and are
 reached exclusively from the daily cron and explicit admin actions. Guessing,
 suggesting, browsing, RSS, and OG images are pure D1/KV/R2 work.
 
-| Daily pipeline step | Model                                  | Calls/day                            | Est. neurons |
-| ------------------- | -------------------------------------- | ------------------------------------ | ------------ |
-| Pick                | `@cf/cloudflare/clef-flash`            | 1                                    | ~10          |
-| Generate entry      | `@cf/openai/gpt-oss-120b`              | 1–2 (one retry max on bad JSON)      | ~100–200     |
-| Illustration        | `@cf/black-forest-labs/flux-1-schnell` | 1–2 (retry if the image check fails) | ~50–100      |
-| Illustration check  | `@cf/cloudflare/clef-flash`            | 1–2                                  | ~2–4         |
-| **Total**           |                                        | **4–7**                              | **~160–310** |
+| Daily pipeline step | Model                              | Calls/day                            | Est. neurons |
+| ------------------- | ---------------------------------- | ------------------------------------ | ------------ |
+| Pick                | `@cf/cloudflare/clef-flash`        | 1                                    | ~10          |
+| Generate entry      | `@cf/openai/gpt-oss-120b`          | 1–2 (one retry max on bad JSON)      | ~100–200     |
+| Illustration        | `@cf/black-forest-labs/flux-2-dev` | 1–2 (retry if the image check fails) | ~150–300     |
+| Illustration check  | `@cf/cloudflare/clef-flash`        | 1–2                                  | ~2–4         |
+| **Total**           |                                    | **4–7**                              | **~260–510** |
 
 Models chosen on 2026-12-22 by running the entry prompt on the models open to
 the Workers AI free allocation (not marked "Workers Paid"). `gpt-oss-120b` wrote
@@ -382,6 +382,11 @@ call than `llama-3.3-70b-instruct-fp8-fast`, which it replaced. `qwen3.8-27b`
 and `glm-4.7-flash` took over 60 s, and `gemma-4-26b` spent its token budget on
 hidden reasoning. gpt-oss always reasons: text calls set
 `reasoning_effort: "low"`.
+
+**Illustration.** FLUX.2 [dev] draws a 1024x1024 image (switched from
+flux-1-schnell on 2026-12-22). It takes a multipart form instead of JSON; see
+`runImage`. If a FLUX.2 call fails, flux-1-schnell draws the picture instead, so
+the day is not left without one.
 
 **Pick.** Blocked, published and overlong terms are removed in code first. Clef
 Flash then chooses one of the remaining candidates (up to 120, plus "none") and
@@ -397,9 +402,9 @@ image and may describe the term's actual meaning directly and literally.
 
 The illustration is validated after generation: Clef Flash looks at the image
 and answers three yes/no questions with probabilities: readable text, human
-figures (the two classic flux-1-schnell defects — the prompt already bans both
-and never quotes the term itself, since the model loves rendering quoted words
-as typography), and whether it shows the brief or a clear symbol of it. Text or
+figures (the two classic Flux defects — the prompt already bans both and never
+quotes the term itself, since the model loves rendering quoted words as
+typography), and whether it shows the brief or a clear symbol of it. Text or
 humans above 0.5, or a brief match below 0.05, triggers exactly one stricter
 regeneration; the second result ships regardless, and the check fails open — a
 broken validator never blocks the daily issue. The brief threshold is

@@ -1,7 +1,7 @@
 /**
  * Step 4: Flux illustration with a Clef Flash quality gate.
  *
- * flux-1-schnell has three recurring defects: it renders the term as
+ * Flux models have three recurring defects (flux-1-schnell especially): it renders the term as
  * typography (despite "no text" in the prompt), mangles human anatomy (hands
  * especially), and — when fed the guessing-game's deliberately vague
  * definition — drifts into generic mood-board scenes with no real connection
