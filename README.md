@@ -367,13 +367,26 @@ exist only under `src/pipeline/` and `src/ai/` (grep-able convention) and are
 reached exclusively from the daily cron and explicit admin actions. Guessing,
 suggesting, browsing, RSS, and OG images are pure D1/KV/R2 work.
 
-| Daily pipeline step | Model                                      | Calls/day                             | Est. neurons     |
-| ------------------- | ------------------------------------------ | ------------------------------------- | ---------------- |
-| Pick & dedupe       | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | 1                                     | ~300             |
-| Generate entry      | same (one retry max on bad JSON)           | 1–2                                   | ~1,500–3,000     |
-| Illustration        | `@cf/black-forest-labs/flux-1-schnell`     | 1–2 (retry if the vision check fails) | ~50–100          |
-| Illustration check  | `@cf/llava-hf/llava-1.5-7b-hf`             | 1–2                                   | ~100             |
-| **Total**           |                                            | **4–7**                               | **~2,000–3,700** |
+| Daily pipeline step | Model                                  | Calls/day                            | Est. neurons |
+| ------------------- | -------------------------------------- | ------------------------------------ | ------------ |
+| Pick                | `@cf/cloudflare/clef-flash`            | 1                                    | ~10          |
+| Generate entry      | `@cf/openai/gpt-oss-120b`              | 1–2 (one retry max on bad JSON)      | ~100–200     |
+| Illustration        | `@cf/black-forest-labs/flux-1-schnell` | 1–2 (retry if the image check fails) | ~50–100      |
+| Illustration check  | `@cf/cloudflare/clef-flash`            | 1–2                                  | ~2–4         |
+| **Total**           |                                        | **4–7**                              | **~160–310** |
+
+Models chosen on 2026-12-22 by running the entry prompt on the models open to
+the Workers AI free allocation (not marked "Workers Paid"). `gpt-oss-120b` wrote
+the richest entries (~1,100 tokens in, ~900 out, under 20 s) and costs less per
+call than `llama-3.3-70b-instruct-fp8-fast`, which it replaced. `qwen3.8-27b`
+and `glm-4.7-flash` took over 60 s, and `gemma-4-26b` spent its token budget on
+hidden reasoning. gpt-oss always reasons: text calls set
+`reasoning_effort: "low"`.
+
+**Pick.** Blocked, published and overlong terms are removed in code first. Clef
+Flash then chooses one of the remaining candidates (up to 120, plus "none") and
+sees the published terms, to avoid trivial variants. On "none", a malformed
+answer or an error the first remaining candidate is used.
 
 The Flux prompt is built from a dedicated `illustration_brief_en` field, not the
 guessing-game `definition_en` — the definition is deliberately vague (it must
@@ -382,15 +395,18 @@ starved the illustrator of anything concrete and produced generic mood-board
 scenes with no real connection to the term. The brief is written purely for the
 image and may describe the term's actual meaning directly and literally.
 
-The illustration is validated after generation: LLaVA answers whether the image
-contains readable text, human figures (the two classic flux-1-schnell defects —
-the prompt already bans both and never quotes the term itself, since the model
-loves rendering quoted words as typography), or is simply unrelated to the
-brief. A flagged image triggers exactly one stricter regeneration; the second
-result ships regardless, and the check fails open — a broken validator never
-blocks the daily issue. The relevance check is deliberately lenient (any
-loose/metaphorical connection counts) since these are surreal editorial
-illustrations, not literal photos.
+The illustration is validated after generation: Clef Flash looks at the image
+and answers three yes/no questions with probabilities: readable text, human
+figures (the two classic flux-1-schnell defects — the prompt already bans both
+and never quotes the term itself, since the model loves rendering quoted words
+as typography), and whether it shows the brief or a clear symbol of it. Text or
+humans above 0.5, or a brief match below 0.05, triggers exactly one stricter
+regeneration; the second result ships regardless, and the check fails open — a
+broken validator never blocks the daily issue. The brief threshold is
+deliberately low: in tests a matching brief scored 0.97, a loose metaphorical
+reading 0.14, and unrelated briefs 0.01–0.02. LLaVA 1.5, which did this before,
+was removed from Workers AI on 2026-11-20, and until this change every image
+shipped unchecked.
 
 Comfortably inside the free tier, and — because AI usage is a function of the
 cron only — **traffic volume has zero effect on AI spend.** All calls go through

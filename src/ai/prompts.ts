@@ -1,37 +1,25 @@
 /** Prompt templates for the daily pipeline. English-only outputs except where noted. */
 
 import { SITE_NAME } from "../config.ts";
+import type { Question } from "./gateway.ts";
 
-export function pickPrompt(
-  candidates: string[],
-  publishedTerms: string[],
-  blocklist: string[],
-): { system: string; user: string } {
+/**
+ * Clef Flash question that picks today's term: one option per candidate
+ * (ids t0, t1, ...) plus "none". Policy stays in code: blocked and published
+ * terms are removed before this is asked.
+ */
+export function pickQuestion(candidates: string[]): Question {
+  const criteria: Record<string, string> = {};
+  candidates.forEach((c, i) => criteria[`t${i}`] = c);
+  criteria.none = "None of the candidates is usable slang";
   return {
-    system:
-      `You are the editorial brain of "${SITE_NAME}", a playful, ironic, extremely-online daily
-dictionary of American/internet slang (Reddit, X, TikTok-era, Urban Dictionary lineage).
-You pick exactly ONE term to publish today.
-
-Rules:
-- Pick a term that is genuinely trendy right now OR culturally durable internet slang.
-- Western internet culture only.
-- NEVER pick: slurs, sexually explicit terms, terms that target protected groups,
-  or anything matching the blocklist below. Crude-but-common slang is fine.
-- NEVER pick a term already published (list below), including trivial variants.
-- Respond with STRICT JSON only, no prose, no code fences:
-  {"term": "<the term>", "reason": "<one short sentence>", "source": "<where it trended or 'seed'>"}`,
-    user:
-      `Candidate terms (from trend sources, reader suggestions, and the curated seed list):
-${candidates.slice(0, 120).map((c) => `- ${c}`).join("\n")}
-
-Already published (do not repeat):
-${publishedTerms.slice(0, 400).join(", ") || "(none yet)"}
-
-Blocklist categories/fragments:
-${blocklist.join(", ")}
-
-Pick today's term. STRICT JSON only.`,
+    type: "choice",
+    instructions:
+      `Which candidate is the best term to publish today in "${SITE_NAME}", a playful daily dictionary of American internet slang? ` +
+      "Prefer terms that are trending now or are durable internet slang with a fun story. " +
+      "Never a slur, a sexually explicit term, a term that targets a group, or a trivial variant of an already published term. " +
+      "Plain everyday words and tech jargon are weak picks.",
+    criteria,
   };
 }
 
@@ -141,23 +129,27 @@ export function imagePrompt(illustrationBrief: string, attempt = 0): string {
 }
 
 /**
- * Vision-model check of the generated illustration: the two anatomy/text
- * defects LLaVA-7B answers reliably, plus a lenient relevance check against
- * the illustration brief. "is_relevant" defaults to true on any loose or
- * metaphorical connection — these are ironic surreal editorial illustrations,
- * not literal photos, so a strict reading would reject good abstract art as
- * often as it catches genuinely unrelated ones.
+ * Clef Flash questions for the generated illustration: the two flux defects
+ * (text, humans) and whether it shows the brief. The relevance question asks
+ * for the subject or a clear symbol of it: on 2026-12-22 the matching brief
+ * scored 0.97, a metaphorical reading 0.14, unrelated briefs 0.01-0.02.
  */
-export function imageValidationPrompt(illustrationBrief: string): string {
-  return `Look at the image carefully. Respond with STRICT JSON only, no prose: ` +
-    `{"has_text": true/false, "has_humans": true/false, "is_relevant": true/false}. ` +
-    `"has_text" is true if the image contains any readable letters, words, ` +
-    `numbers or typography. "has_humans" is true if any human figure, face, ` +
-    `hand or other body part is visible. "is_relevant" is true if the image ` +
-    `has ANY plausible thematic, symbolic or metaphorical connection — even a ` +
-    `loose or abstract one — to this concept: "${
-      illustrationBrief.slice(0, 250)
-    }". ` +
-    `Default "is_relevant" to true unless the image is clearly about something ` +
-    `completely unrelated.`;
+export function illustrationQuestions(): Record<string, Question> {
+  return {
+    has_text: {
+      type: "noul",
+      instructions:
+        "Does the image contain any readable letters, words, numbers or typography?",
+    },
+    has_humans: {
+      type: "noul",
+      instructions:
+        "Is any human figure, face, hand or other human body part visible in the image?",
+    },
+    depicts_brief: {
+      type: "noul",
+      instructions:
+        "Does the image show the subject of the illustration brief, or a clear symbol or metaphor for it?",
+    },
+  };
 }

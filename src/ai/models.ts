@@ -6,10 +6,21 @@
  * ever calls a model.
  */
 
-export const TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+/**
+ * The entry writer. Of the models open to the Workers AI free allocation,
+ * gpt-oss-120b wrote the best entries in a side-by-side test (2026-12-22) and
+ * costs less per call than the Llama 3.3 70B it replaced.
+ */
+export const TEXT_MODEL = "@cf/openai/gpt-oss-120b";
+/** gpt-oss requires a reasoning effort; "low" keeps the hidden reasoning short. */
+export const REASONING_EFFORT = "low";
 export const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
-/** Vision model used to validate the generated illustration (text/anatomy). */
-export const VISION_MODEL = "@cf/llava-hf/llava-1.5-7b-hf";
+/**
+ * Typed decisions: today's term among the candidates, and the illustration
+ * check (it reads images). Replaces LLaVA 1.5, removed from Workers AI on
+ * 2026-11-20.
+ */
+export const DECISION_MODEL = "@cf/cloudflare/clef-flash";
 
 /** All calls are routed through this AI Gateway (create it once, see README). */
 export const AI_GATEWAY = { id: "slangbot-gw" };
