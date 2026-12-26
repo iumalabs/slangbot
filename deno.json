@@ -20,9 +20,9 @@
   "imports": {
     "react": "npm:react@18.3.1",
     "react/jsx-runtime": "npm:react@18.3.1/jsx-runtime",
-    "react-dom": "npm:react-dom@18.3.1",
-    "react-dom/server": "npm:react-dom@18.3.1/server",
-    "react-dom/client": "npm:react-dom@18.3.1/client",
+    "react-dom": "npm:react-dom@19.3.1",
+    "react-dom/server": "npm:react-dom@19.3.1/server",
+    "react-dom/client": "npm:react-dom@19.3.1/client",
     "hono": "npm:hono@4.7.11",
     "hono/": "npm:/hono@4.7.11/",
     "workers-og": "npm:workers-og@0.0.25",
