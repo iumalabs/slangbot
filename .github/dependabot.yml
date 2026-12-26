@@ -15,6 +15,9 @@ updates:
       prefix: "build"
       include: "scope"
     groups:
+      # These work only in matching versions.
+      react:
+        patterns: ["react", "react-dom", "@types/react"]
       deno:
         update-types: ["minor", "patch"]
     # deno.json pins hono twice, and Dependabot does not update the "npm:/hono@.../" entry.

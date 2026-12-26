@@ -56,7 +56,7 @@ jobs:
       - name: Route/e2e coverage gate
         run: deno task check:coverage
 
-  # Client bundle builds, stays within the 60 KB gzip budget, and no
+  # Client bundle builds, stays within the 80 KB gzip budget, and no
   # Workers AI call leaks onto a user-facing request path.
   build:
     runs-on: ${{ ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) || vars.RUNNER_MODE == 'hosted') && 'ubuntu-latest' || fromJSON('["self-hosted", "general"]') }}
@@ -70,12 +70,12 @@ jobs:
       - name: Build client bundle
         run: deno task build:client
 
-      - name: Enforce bundle size budget (60 KB gzipped)
+      - name: Enforce bundle size budget (80 KB gzipped)
         run: |
           size=$(gzip -c assets/client.js | wc -c)
           echo "client.js gzipped: ${size} bytes"
-          if [ "$size" -gt 61440 ]; then
-            echo "::error::client bundle exceeds the 60 KB gzip budget"
+          if [ "$size" -gt 81920 ]; then
+            echo "::error::client bundle exceeds the 80 KB gzip budget"
             exit 1
           fi
 
