@@ -13,6 +13,10 @@ bilingual (EN/RU) entry, generates two plausible fake definitions for the
 guess-the-meaning mini-game, and draws an ironic illustration. No humans are
 involved in daily operation.
 
+| Word of the day                                                          | Archive                                                  |
+| ------------------------------------------------------------------------ | -------------------------------------------------------- |
+| ![Word of the day with the guessing game](.github/screenshots/today.png) | ![Archive of all words](.github/screenshots/archive.png) |
+
 Stack: a single Cloudflare Worker (Hono + React SSR with hydrated islands),
 Workers AI, D1, KV, R2, Cron Triggers, Workers Assets, Turnstile, AI Gateway,
 Cloudflare Access. Toolchain: **Deno only** (wrangler and esbuild run via `npm:`
